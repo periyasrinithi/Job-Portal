@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MatchVantage // Smart Student-Job Matching Platform</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Lucide Icons CDN -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lucide-static@0.321.0/font/lucide.min.css">
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ================= AUTHENTICATION CONTAINER ================= -->
+  <div id="login-container" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-icon">M</div>
+        <span class="brand-name" style="font-size: 1.75rem;">MatchVantage</span>
+      </div>
+      
+      <p class="auth-tagline">Connecting students and employers through smart alignment</p>
+
+      <!-- Auth Form Selector Tabs -->
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab-btn active" id="tab-login-btn">Log In</button>
+        <button type="button" class="auth-tab-btn" id="tab-register-btn">Register</button>
+      </div>
+
+      <!-- Role Selector -->
+      <div class="auth-role-toggle">
+        <button type="button" class="role-toggle-btn active" id="role-cand-btn" data-role="candidate">
+          <i class="lucide-user"></i> Student
+        </button>
+        <button type="button" class="role-toggle-btn" id="role-emp-btn" data-role="employer">
+          <i class="lucide-briefcase"></i> Employer
+        </button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="login-form" class="auth-form active">
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <input type="email" id="login-email" class="form-control" placeholder="name@domain.com" required>
+        </div>
+        <div class="form-group" style="margin-bottom: 1.5rem;">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" class="form-control" placeholder="••••••••" required>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem;">
+          Enter Workspace <i class="lucide-arrow-right"></i>
+        </button>
+      </form>
+
+      <!-- REGISTER STUDENT/EMPLOYER FORM -->
+      <form id="register-form" class="auth-form">
+        <!-- Common fields -->
+        <div class="form-row">
+          <div class="form-group">
+            <label id="lbl-reg-name" for="reg-name">Full Name</label>
+            <input type="text" id="reg-name" class="form-control" placeholder="John Doe" required>
+          </div>
+          <div class="form-group">
+            <label id="lbl-reg-title" for="reg-title">Desired Job Title</label>
+            <input type="text" id="reg-title" class="form-control" placeholder="Frontend Developer" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="reg-email">Email Address</label>
+            <input type="email" id="reg-email" class="form-control" placeholder="john@doe.com" required>
+          </div>
+          <div class="form-group">
+            <label id="lbl-reg-exp" for="reg-exp">Years of Experience</label>
+            <input type="number" id="reg-exp" class="form-control" min="0" placeholder="3" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label id="lbl-reg-val" for="reg-val">Minimum Salary Target ($/yr)</label>
+            <input type="number" id="reg-val" class="form-control" min="0" placeholder="95000" required>
+          </div>
+          <div class="form-group">
+            <label for="reg-loc-type">Work Style</label>
+            <select id="reg-loc-type" class="form-control">
+              <option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="onsite">On-site</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="reg-loc">Location Hub</label>
+            <input type="text" id="reg-loc" class="form-control" placeholder="San Francisco, CA" required>
+          </div>
+          <div class="form-group">
+            <label for="reg-password">Password</label>
+            <input type="password" id="reg-password" class="form-control" placeholder="••••••••" required>
+          </div>
+        </div>
+
+        <div class="form-group" id="reg-bio-group">
+          <label for="reg-bio">Short Bio</label>
+          <textarea id="reg-bio" class="form-control" style="height: 60px; resize: none;" placeholder="Tell us about yourself..."></textarea>
+        </div>
+
+        <div class="form-group" id="reg-skills-group">
+          <label id="lbl-reg-skills">My Skill Profile</label>
+          <div class="skills-checkbox-grid" id="reg-skills-grid" style="max-height: 110px;">
+            <!-- Populated by JavaScript -->
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 0.75rem; margin-top: 1rem;">
+          Register Account <i class="lucide-check"></i>
+        </button>
+      </form>
+
+      <!-- DEMO LOGINS BLOCK -->
+      <div class="demo-logins-container">
+        <div class="demo-logins-title">
+          <span>Or Quick-Login for Demo Testing</span>
+        </div>
+        
+        <p class="demo-lbl">Student Profiles:</p>
+        <div class="demo-chips" id="demo-candidates-chips">
+          <!-- Populated by JavaScript -->
+        </div>
+
+        <p class="demo-lbl" style="margin-top: 0.5rem;">Employer Profiles:</p>
+        <div class="demo-chips" id="demo-employers-chips">
+          <!-- Populated by JavaScript -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ================= MAIN DASHBOARD CONTAINER ================= -->
+  <div id="dashboard-container" class="app-container" style="display: none;">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-icon">M</div>
+          <span class="brand-name">MatchVantage</span>
+        </div>
+        
+        <nav>
+          <ul class="nav-menu">
+            <li class="nav-item active" id="nav-dashboard">
+              <i class="lucide-layout-dashboard"></i>
+              <span>Dashboard</span>
+            </li>
+            <li class="nav-item" id="nav-matches">
+              <i class="lucide-git-compare"></i>
+              <span>Smart Matches</span>
+            </li>
+            <li class="nav-item" id="nav-manage">
+              <i class="lucide-sliders"></i>
+              <span id="nav-manage-text">Manage Profile</span>
+            </li>
+          </ul>
+        </nav>
+      </div>
+      
+      <div class="sidebar-footer">
+        <div class="user-snippet" id="sidebar-user-block" style="margin-bottom: 0.75rem;">
+          <div class="user-avatar" id="sidebar-user-avatar">SJ</div>
+          <div class="user-details">
+            <div class="user-name" id="sidebar-user-name">Sarah Jenkins</div>
+            <div class="user-role" id="sidebar-user-role">Student</div>
+          </div>
+        </div>
+        <!-- Logout Button -->
+        <button class="btn" id="btn-logout" style="width: 100%; justify-content: center; background: rgba(244, 63, 94, 0.08); border-color: rgba(244, 63, 94, 0.15); color: #fda4af;">
+          <i class="lucide-log-out"></i> Log Out
+        </button>
+      </div>
+    </aside>
+    
+    <!-- Main Content Panel -->
+    <main class="main-panel">
+      
+      <!-- Top Header -->
+      <header>
+        <div class="header-title">
+          <h1 id="workspace-title">Student Workspace</h1>
+          <p id="workspace-subtitle">Find jobs matched to your professional skill profile</p>
+        </div>
+        
+        <!-- Toggle indicator (non-interactive, just displays status) -->
+        <div class="view-toggle-container" style="pointer-events: none; opacity: 0.85;">
+          <span class="toggle-btn active" id="workspace-badge-view" style="margin: 0; box-shadow: none;">
+            <i class="lucide-shield"></i> Verified Session
+          </span>
+        </div>
+      </header>
+      
+      <!-- --- STUDENT DASHBOARD SECTION --- -->
+      <section class="dashboard-section active" id="candidate-section">
+        <!-- Stats Summary Grid -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon"><i class="lucide-briefcase"></i></div>
+            <div class="stat-info">
+              <span class="stat-val" id="cand-total-jobs">5</span>
+              <span class="stat-lbl">Available Jobs</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="color: var(--accent);"><i class="lucide-check-circle"></i></div>
+            <div class="stat-info">
+              <span class="stat-val" id="cand-high-matches">2</span>
+              <span class="stat-lbl">Good/Excellent Matches</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="color: var(--secondary);"><i class="lucide-trending-up"></i></div>
+            <div class="stat-info">
+              <span class="stat-val" id="cand-avg-match">74%</span>
+              <span class="stat-lbl">Average Match Rate</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Split Workspace Grid -->
+        <div class="workspace-grid">
+          
+          <!-- Left: Matches Listing -->
+          <div>
+            <div class="panel-header">
+              <h2 class="panel-title">Matched Job Openings</h2>
+            </div>
+            
+            <!-- Filters -->
+            <div class="filter-bar">
+              <div class="search-input-wrapper">
+                <i class="lucide-search"></i>
+                <input type="text" class="search-input" id="cand-search" placeholder="Search jobs or companies...">
+              </div>
+              <div class="filter-selects">
+                <select class="filter-dropdown" id="cand-filter-match">
+                  <option value="all">All Match Scores</option>
+                  <option value="excellent">Excellent (85%+)</option>
+                  <option value="good">Good (70%+)</option>
+                  <option value="fair">Fair (50%+)</option>
+                </select>
+                <select class="filter-dropdown" id="cand-filter-location">
+                  <option value="all">All Work Styles</option>
+                  <option value="remote">Remote</option>
+                  <option value="hybrid">Hybrid</option>
+                  <option value="onsite">On-site</option>
+                </select>
+              </div>
+            </div>
+            
+            <div class="card-list" id="jobs-match-list">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+          
+          <!-- Right: Profile Info Widget -->
+          <div class="profile-widget">
+            <div class="profile-widget-title">
+              <h2 class="panel-title">My Match Profile</h2>
+              <button class="btn btn-sm" id="btn-edit-profile-trigger">
+                <i class="lucide-edit-2"></i> Edit
+              </button>
+            </div>
+            
+            <div class="profile-widget-avatar-block">
+              <div class="profile-widget-avatar" id="widget-cand-avatar">SJ</div>
+              <h3 class="profile-widget-name" id="widget-cand-name">Sarah Jenkins</h3>
+              <p class="profile-widget-tagline" id="widget-cand-title">Senior Frontend Engineer</p>
+            </div>
+            
+            <div class="profile-widget-info-row">
+              <div class="info-item">
+                <span class="info-item-lbl">Experience:</span>
+                <span class="info-item-val" id="widget-cand-exp">6 Years</span>
+              </div>
+              <div class="info-item">
+                <span class="info-item-lbl">Salary Target:</span>
+                <span class="info-item-val" id="widget-cand-salary">$120,000/yr</span>
+              </div>
+              <div class="info-item">
+                <span class="info-item-lbl">Work Preference:</span>
+                <span class="info-item-val" style="text-transform: capitalize;" id="widget-cand-location">Remote</span>
+              </div>
+              <div class="info-item" style="flex-direction: column; gap: 0.5rem; border-top: 1px solid var(--border-light); padding-top: 1rem;">
+                <span class="info-item-lbl">Skills Vector:</span>
+                <div class="skills-scroll">
+                  <div class="skills-wrapper" id="widget-cand-skills">
+                    <!-- Dynamically populated -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+        </div>
+      </section>
+      
+      <!-- --- EMPLOYER DASHBOARD SECTION --- -->
+      <section class="dashboard-section" id="employer-section">
+        <!-- Stats Summary Grid -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon" style="color: var(--primary);"><i class="lucide-briefcase"></i></div>
+            <div class="stat-info">
+              <span class="stat-val" id="emp-total-jobs">5</span>
+              <span class="stat-lbl">Active Listings</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="color: var(--secondary);"><i class="lucide-users"></i></div>
+            <div class="stat-info">
+              <span class="stat-val" id="emp-total-candidates">5</span>
+              <span class="stat-lbl">Students Scored</span>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="color: var(--accent);"><i class="lucide-check-circle"></i></div>
+            <div class="stat-info">
+              <span class="stat-val" id="emp-top-matches">1</span>
+              <span class="stat-lbl">Top matches (>80%)</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Split Workspace Grid -->
+        <div class="workspace-grid">
+          
+          <!-- Left: Students Matching Selected Job -->
+          <div>
+            <div class="panel-header">
+              <h2 class="panel-title">Matched Student Pool</h2>
+            </div>
+            
+            <!-- Job Picker & Actions -->
+            <div class="filter-bar">
+              <div style="display: flex; align-items: center; gap: 0.75rem; flex-grow: 1;">
+                <span style="font-size: 0.875rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap;">Viewing Matches for:</span>
+                <select class="filter-dropdown" id="employer-job-selector" style="flex-grow: 1; max-width: 260px;">
+                  <!-- Dynamically populated with job postings -->
+                </select>
+              </div>
+              <div style="display: flex; gap: 0.5rem;">
+                <button class="btn btn-sm" id="btn-add-student-trigger">
+                  <i class="lucide-user-plus"></i> Add Student
+                </button>
+                <button class="btn btn-primary btn-sm" id="btn-post-job-trigger">
+                  <i class="lucide-plus"></i> Post New Job
+                </button>
+              </div>
+            </div>
+            
+            <div class="card-list" id="candidates-match-list">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+          
+          <!-- Right: Job Details Widget -->
+          <div class="profile-widget">
+            <div class="profile-widget-title">
+              <h2 class="panel-title">Job Details</h2>
+            </div>
+            
+            <div id="employer-job-widget-content">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+          
+        </div>
+      </section>
+      
+    </main>
+  </div>
+  
+  <!-- --- MATCH BREAKDOWN MODAL --- -->
+  <div class="modal-overlay" id="match-modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <h2 id="modal-match-title">Frontend Engineer Match</h2>
+          <p id="modal-match-subtitle">Sarah Jenkins + TechNexus Corp</p>
+        </div>
+        <button class="modal-close" id="btn-close-match-modal">&times;</button>
+      </div>
+      
+      <div class="modal-body">
+        
+        <!-- Score and overall match status -->
+        <div class="breakdown-top">
+          <div class="radial-chart-wrapper">
+            <svg width="120" height="120" viewBox="0 0 120 120">
+              <circle class="radial-chart-circle" cx="60" cy="60" r="50" />
+              <circle class="radial-chart-value" id="modal-radial-fill" cx="60" cy="60" r="50" 
+                      stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+            </svg>
+            <div class="radial-chart-text">
+              <span class="radial-chart-percent" id="modal-radial-pct">0%</span>
+              <div class="radial-chart-label" id="modal-radial-label">Fit</div>
+            </div>
+          </div>
+          <div class="breakdown-summary">
+            <h3 id="modal-summary-heading">Excellent Alignment</h3>
+            <p id="modal-summary-text">Loading analysis...</p>
+          </div>
+        </div>
+        
+        <!-- Component Breakdowns -->
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+          
+          <!-- Skills Breakdown -->
+          <div class="metric-row">
+            <div class="metric-header">
+              <span class="metric-title"><i class="lucide-cpu" style="color: var(--primary);"></i> Technical Skills (50 Points Max)</span>
+              <span class="metric-score" id="modal-score-skills">0 / 50</span>
+            </div>
+            <div class="metric-bar-bg">
+              <div class="metric-bar-fill" id="modal-bar-skills"></div>
+            </div>
+            <div style="margin-top: 0.5rem;">
+              <p style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.35rem;">Skills Matched:</p>
+              <div class="skills-wrapper" id="modal-skills-matched" style="margin-bottom: 0.75rem;">
+                <!-- Matched skills tags -->
+              </div>
+              
+              <p style="font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 0.35rem;">Skill Gaps (Missing):</p>
+              <div class="skills-wrapper" id="modal-skills-missing">
+                <!-- Missing skills tags -->
+              </div>
+            </div>
+          </div>
+          
+          <!-- Experience Breakdown -->
+          <div class="metric-row">
+            <div class="metric-header">
+              <span class="metric-title"><i class="lucide-calendar" style="color: var(--secondary);"></i> Professional Experience (20 Points Max)</span>
+              <span class="metric-score" id="modal-score-exp">0 / 20</span>
+            </div>
+            <div class="metric-bar-bg">
+              <div class="metric-bar-fill" id="modal-bar-exp"></div>
+            </div>
+            <p class="metric-explanation" id="modal-explanation-exp">Loading...</p>
+          </div>
+          
+          <!-- Salary Fit Breakdown -->
+          <div class="metric-row">
+            <div class="metric-header">
+              <span class="metric-title"><i class="lucide-banknote" style="color: var(--accent);"></i> Salary Alignment (15 Points Max)</span>
+              <span class="metric-score" id="modal-score-salary">0 / 15</span>
+            </div>
+            <div class="metric-bar-bg">
+              <div class="metric-bar-fill" id="modal-bar-salary"></div>
+            </div>
+            <p class="metric-explanation" id="modal-explanation-salary">Loading...</p>
+          </div>
+          
+          <!-- Work Style/Location Breakdown -->
+          <div class="metric-row">
+            <div class="metric-header">
+              <span class="metric-title"><i class="lucide-map-pin" style="color: #3b82f6;"></i> Work Preference (15 Points Max)</span>
+              <span class="metric-score" id="modal-score-location">0 / 15</span>
+            </div>
+            <div class="metric-bar-bg">
+              <div class="metric-bar-fill" id="modal-bar-location"></div>
+            </div>
+            <p class="metric-explanation" id="modal-explanation-location">Loading...</p>
+          </div>
+          
+        </div>
+        
+      </div>
+    </div>
+  </div>
+
+  <!-- --- EDIT PROFILE MODAL --- -->
+  <div class="modal-overlay" id="profile-modal">
+    <div class="modal-content" style="max-width: 600px;">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <h2>Edit Student Profile</h2>
+          <p>Customize your skillset, experience, and job targets</p>
+        </div>
+        <button class="modal-close" id="btn-close-profile-modal">&times;</button>
+      </div>
+      
+      <form id="edit-profile-form">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="prof-name">Full Name</label>
+              <input type="text" id="prof-name" class="form-control" required placeholder="John Doe">
+            </div>
+            <div class="form-group">
+              <label for="prof-title">Desired Job Title</label>
+              <input type="text" id="prof-title" class="form-control" required placeholder="Software Engineer">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="prof-exp">Years of Experience</label>
+              <input type="number" id="prof-exp" class="form-control" min="0" max="40" required>
+            </div>
+            <div class="form-group">
+              <label for="prof-salary">Minimum Salary Target ($/yr)</label>
+              <input type="number" id="prof-salary" class="form-control" min="0" required placeholder="90000">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="prof-loc-type">Work Style Preference</label>
+              <select id="prof-loc-type" class="form-control">
+                <option value="remote">Remote</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="onsite">On-site</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="prof-loc">Location Hub</label>
+              <input type="text" id="prof-loc" class="form-control" required placeholder="San Francisco, CA">
+            </div>
+          </div>
+          
+          <div class="form-group">
+            <label for="prof-bio">Short Biography</label>
+            <textarea id="prof-bio" class="form-control" style="height: 80px; resize: none;" required placeholder="Brief intro..."></textarea>
+          </div>
+          
+          <div class="form-group">
+            <label>Skills Vectors (Select all that apply)</label>
+            <div class="skills-checkbox-grid" id="prof-skills-grid">
+              <!-- Populated by JavaScript from master skills list -->
+            </div>
+          </div>
+        </div>
+        
+        <div style="padding: 1.5rem 2rem; border-top: 1px solid var(--border-light); display: flex; justify-content: flex-end; gap: 1rem; background: rgba(0,0,0,0.15);">
+          <button type="button" class="btn" id="btn-cancel-profile">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Profile</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- --- POST NEW JOB MODAL --- -->
+  <div class="modal-overlay" id="job-modal">
+    <div class="modal-content" style="max-width: 600px;">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <h2>Post New Job Opening</h2>
+          <p>Create a listing with required parameters for our search engine</p>
+        </div>
+        <button class="modal-close" id="btn-close-job-modal">&times;</button>
+      </div>
+      
+      <form id="post-job-form">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="job-post-company">Company Name</label>
+              <input type="text" id="job-post-company" class="form-control" required placeholder="E.g., Stripe">
+            </div>
+            <div class="form-group">
+              <label for="job-post-title">Job Title</label>
+              <input type="text" id="job-post-title" class="form-control" required placeholder="E.g., Backend Developer">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="job-post-exp">Experience Required (Years)</label>
+              <input type="number" id="job-post-exp" class="form-control" min="0" required placeholder="3">
+            </div>
+            <div class="form-group">
+              <label for="job-post-salary">Maximum Salary Budget ($/yr)</label>
+              <input type="number" id="job-post-salary" class="form-control" min="0" required placeholder="130000">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="job-post-loc-type">Work Style</label>
+              <select id="job-post-loc-type" class="form-control">
+                <option value="remote">Remote</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="onsite">On-site</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="job-post-loc">Location</label>
+              <input type="text" id="job-post-loc" class="form-control" required placeholder="E.g., Remote (USA) or San Jose, CA">
+            </div>
+          </div>
+          
+          <div class="form-group">
+            <label for="job-post-desc">Job Description</label>
+            <textarea id="job-post-desc" class="form-control" style="height: 80px; resize: none;" required placeholder="Brief description of requirements and responsibilities..."></textarea>
+          </div>
+          
+          <div class="form-group">
+            <label>Required Core Skills (Select all that apply)</label>
+            <div class="skills-checkbox-grid" id="job-skills-grid">
+              <!-- Populated by JavaScript from master skills list -->
+            </div>
+          </div>
+        </div>
+        
+        <div style="padding: 1.5rem 2rem; border-top: 1px solid var(--border-light); display: flex; justify-content: flex-end; gap: 1rem; background: rgba(0,0,0,0.15);">
+          <button type="button" class="btn" id="btn-cancel-job">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Listing</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ================= ADD STUDENT MODAL (FOR EMPLOYERS) ================= -->
+  <div class="modal-overlay" id="add-student-modal">
+    <div class="modal-content" style="max-width: 600px;">
+      <div class="modal-header">
+        <div class="modal-header-title">
+          <h2>Register New Student Profile</h2>
+          <p>Create a student skills vector and match preferences</p>
+        </div>
+        <button class="modal-close" id="btn-close-add-student-modal">&times;</button>
+      </div>
+      
+      <form id="add-student-form">
+        <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="std-add-name">Full Name</label>
+              <input type="text" id="std-add-name" class="form-control" required placeholder="E.g., Jane Smith">
+            </div>
+            <div class="form-group">
+              <label for="std-add-title">Desired Job Title</label>
+              <input type="text" id="std-add-title" class="form-control" required placeholder="E.g., Backend Developer">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="std-add-exp">Years of Experience</label>
+              <input type="number" id="std-add-exp" class="form-control" min="0" required placeholder="4">
+            </div>
+            <div class="form-group">
+              <label for="std-add-salary">Salary Expectation ($/yr)</label>
+              <input type="number" id="std-add-salary" class="form-control" min="0" required placeholder="105000">
+            </div>
+          </div>
+          
+          <div class="form-row">
+            <div class="form-group">
+              <label for="std-add-loc-type">Work Arrangement Preference</label>
+              <select id="std-add-loc-type" class="form-control">
+                <option value="remote">Remote</option>
+                <option value="hybrid">Hybrid</option>
+                <option value="onsite">On-site</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="std-add-loc">Location Hub</label>
+              <input type="text" id="std-add-loc" class="form-control" required placeholder="E.g., Seattle, WA">
+            </div>
+          </div>
+          
+          <div class="form-group">
+            <label for="std-add-bio">Background Biography Summary</label>
+            <textarea id="std-add-bio" class="form-control" style="height: 60px; resize: none;" required placeholder="Brief summary of skills, experience, and focus..."></textarea>
+          </div>
+          
+          <div class="form-group">
+            <label>Skills Vector Checklist</label>
+            <div class="skills-checkbox-grid" id="std-add-skills-grid">
+              <!-- Populated by JavaScript -->
+            </div>
+          </div>
+        </div>
+        
+        <div style="padding: 1.5rem 2rem; border-top: 1px solid var(--border-light); display: flex; justify-content: flex-end; gap: 1rem; background: rgba(0,0,0,0.15);">
+          <button type="button" class="btn" id="btn-cancel-add-student">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add Student</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- --- TOAST NOTIFICATIONS --- -->
+  <div class="toast-notification" id="toast">
+    <i class="lucide-check-circle toast-icon"></i>
+    <span class="toast-text" id="toast-message">Success! Action completed.</span>
+  </div>
+
+  <!-- JavaScript Scripts (Classic sequential loading) -->
+  <script src="data.js"></script>
+  <script src="matchingEngine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

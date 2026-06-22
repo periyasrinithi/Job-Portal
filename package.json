@@ -1,0 +1,6 @@
+{
+  "name": "student-job-matching-platform",
+  "version": "1.0.0",
+  "type": "commonjs",
+  "description": "Smart Student-Job Matching Platform with a client-side weighted scoring matching engine"
+}
