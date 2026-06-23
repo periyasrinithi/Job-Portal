@@ -1,6 +1,7 @@
 /**
  * Main Application Controller
  * Loaded as a global script in the browser.
+ * Integrates with Flask REST APIs instead of localStorage.
  */
 
 // --- Master Skills List ---
@@ -107,38 +108,60 @@ const toast = document.getElementById('toast');
 const toastMessage = document.getElementById('toast-message');
 
 // --- Initialization ---
-document.addEventListener('DOMContentLoaded', () => {
-  loadData();
+document.addEventListener('DOMContentLoaded', async () => {
   setupEventListeners();
-  renderDemoChips();
-  checkSession();
+  await loadData();
+  await checkSession();
 });
 
-// Load mock databases from localStorage or globals
-function loadData() {
-  const storedStudents = localStorage.getItem('matchvantage_students');
-  const storedJobs = localStorage.getItem('matchvantage_jobs');
+// Load databases from Flask API
+async function loadData() {
+  try {
+    const resStudents = await fetch('/api/students');
+    state.students = await resStudents.json();
 
-  // Fallback to global defaultStudents defined in data.js
-  if (storedStudents) {
-    state.students = JSON.parse(storedStudents);
-  } else {
-    state.students = [...defaultStudents];
-    localStorage.setItem('matchvantage_students', JSON.stringify(state.students));
-  }
-
-  // Fallback to global defaultJobs defined in data.js
-  if (storedJobs) {
-    state.jobs = JSON.parse(storedJobs);
-  } else {
-    state.jobs = [...defaultJobs];
-    localStorage.setItem('matchvantage_jobs', JSON.stringify(state.jobs));
+    const resJobs = await fetch('/api/jobs');
+    state.jobs = await resJobs.json();
+    
+    renderDemoChips();
+  } catch (err) {
+    console.error("API fetching error on startup. Falling back to client state.", err);
+    showToast("Server connection error.");
   }
 }
 
-// Session Checks (Configured to always show login/register on startup for testing)
-function checkSession() {
-  logout();
+// Session Router Checks (Uses Flask-Login cookies)
+async function checkSession() {
+  try {
+    const res = await fetch('/api/auth/session');
+    const session = await res.json();
+    
+    if (session.loggedIn) {
+      state.isLoggedIn = true;
+      state.currentWorkspace = session.user.role;
+      
+      if (session.user.role === 'student') {
+        state.activeStudentId = session.user.id;
+        state.currentUser = state.students.find(s => s.id === session.user.id);
+        if (!state.currentUser) {
+          // If profile missing, log out
+          await logout();
+          return;
+        }
+      } else {
+        // Employer
+        state.currentUser = { company: session.user.name, logoColor: "#6366f1" };
+        const companyJobs = state.jobs.filter(j => j.company.toLowerCase() === session.user.name.toLowerCase());
+        state.activeJobId = companyJobs[0]?.id || state.jobs[0]?.id || "";
+      }
+      
+      showDashboard();
+    } else {
+      showLoginPortal();
+    }
+  } catch (err) {
+    showLoginPortal();
+  }
 }
 
 function showDashboard() {
@@ -169,12 +192,6 @@ function showLoginPortal() {
   dashboardContainer.style.display = "none";
 }
 
-// Save to storage
-function saveStateToStorage() {
-  localStorage.setItem('matchvantage_students', JSON.stringify(state.students));
-  localStorage.setItem('matchvantage_jobs', JSON.stringify(state.jobs));
-}
-
 // Toast display
 function showToast(message) {
   toastMessage.textContent = message;
@@ -189,69 +206,84 @@ function renderDemoChips() {
   demoCandidatesChips.innerHTML = "";
   demoEmployersChips.innerHTML = "";
 
-  // 1. Student chips
+  // 1. Student chips (displays Sarah, Michael, Elena, David)
   state.students.slice(0, 4).forEach(emp => {
     const chip = document.createElement('div');
     chip.className = 'demo-chip';
     chip.textContent = emp.name;
     chip.addEventListener('click', () => {
-      loginAsStudentUser(emp.id);
+      loginAsDemoStudent(emp.email);
     });
     demoCandidatesChips.appendChild(chip);
   });
 
   // 2. Employer chips
-  const companies = [...new Set(state.jobs.map(j => j.company))];
-  companies.slice(0, 4).forEach(company => {
+  const companies = ["TechNexus Corp", "CognitiveAI Labs", "SaaSify Solutions", "WebCraft Studio", "DesignScale Inc"];
+  companies.forEach(company => {
     const chip = document.createElement('div');
     chip.className = 'demo-chip';
     chip.textContent = company;
     chip.addEventListener('click', () => {
-      loginAsEmployer(company);
+      loginAsDemoEmployer(company);
     });
     demoEmployersChips.appendChild(chip);
   });
 }
 
-function loginAsStudentUser(stdId) {
-  const std = state.students.find(s => s.id === stdId);
-  if (!std) return;
-
-  state.isLoggedIn = true;
-  state.currentWorkspace = "candidate"; // redirects to student layouts
-  state.activeStudentId = std.id;
-  state.currentUser = std;
-
-  // Save session
-  const session = { role: "candidate", userId: std.id, name: std.name };
-  localStorage.setItem('matchvantage_session', JSON.stringify(session));
-
-  showToast(`Welcome back, ${std.name}!`);
-  showDashboard();
+// Signs in dynamically using demo credentials
+async function loginAsDemoStudent(email) {
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, password: 'password123', role: 'student' })
+    });
+    const result = await res.json();
+    if (result.success) {
+      showToast(`Logged in as ${result.user.name}`);
+      await loadData();
+      await checkSession();
+    } else {
+      showToast(result.message || "Demo login failed.");
+    }
+  } catch (err) {
+    showToast("Server connection error.");
+  }
 }
 
-function loginAsEmployer(companyName) {
-  state.isLoggedIn = true;
-  state.currentWorkspace = "employer";
-  state.currentUser = { company: companyName, logoColor: "#6366f1" };
+async function loginAsDemoEmployer(companyName) {
+  try {
+    // Derive domain to match email address
+    const domain = companyName.toLowerCase().split(' ')[0].replace('corp', '').replace('labs', '').replace('solutions', '').replace('studio', '').replace('inc', '');
+    const email = `recruiter@${domain}.com`;
+    
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, password: 'password123', role: 'employer' })
+    });
+    const result = await res.json();
+    if (result.success) {
+      showToast(`Logged in for ${companyName}`);
+      await loadData();
+      await checkSession();
+    } else {
+      showToast(`Recruiter account for ${companyName} not seeded. Please log in or register.`);
+    }
+  } catch (err) {
+    showToast("Server connection error.");
+  }
+}
+
+async function logout() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' });
+  } catch (err) {}
   
-  const companyJobs = state.jobs.filter(j => j.company.toLowerCase() === companyName.toLowerCase());
-  state.activeJobId = companyJobs[0]?.id || state.jobs[0]?.id || "";
-
-  // Save session
-  const session = { role: "employer", company: companyName };
-  localStorage.setItem('matchvantage_session', JSON.stringify(session));
-
-  showToast(`Logged in as HR recruiter for ${companyName}.`);
-  showDashboard();
-}
-
-function logout() {
   state.isLoggedIn = false;
   state.currentUser = null;
   state.activeStudentId = "";
   state.activeJobId = "";
-  localStorage.removeItem('matchvantage_session');
   showToast("Logged out successfully.");
   showLoginPortal();
 }
@@ -291,45 +323,36 @@ function setupEventListeners() {
   });
 
   // Auth Form Submits
-  loginForm.addEventListener('submit', (e) => {
+  loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = document.getElementById('login-email').value.trim();
+    const password = document.getElementById('login-password').value;
+    const role = selectedRole === 'candidate' ? 'student' : 'employer';
     
-    if (selectedRole === "candidate") {
-      const emp = state.students.find(c => c.email.toLowerCase() === email.toLowerCase());
-      if (emp) {
-        loginAsStudentUser(emp.id);
-      } else {
-        // Create mock student dynamic login
-        const newEmp = {
-          id: `std-${Date.now()}`,
-          name: email.split('@')[0].replace('.', ' '),
-          title: "Student Developer",
-          email: email,
-          avatar: "ME",
-          experience: 2,
-          skills: ["React", "JavaScript", "HTML5", "CSS3"],
-          preferences: { locationType: "remote", preferredLocation: "Remote Hub", minSalary: 80000 },
-          bio: "Registered user profile. Tailor details in My Match Profile."
-        };
-        state.students.push(newEmp);
-        saveStateToStorage();
-        renderDemoChips();
-        loginAsStudentUser(newEmp.id);
-      }
-    } else {
-      const emailDomain = email.split('@')[1] || "company.com";
-      const domainName = emailDomain.split('.')[0];
-      const matchingJob = state.jobs.find(j => j.company.toLowerCase().includes(domainName.toLowerCase()));
-      const companyName = matchingJob ? matchingJob.company : domainName.charAt(0).toUpperCase() + domainName.slice(1);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, role })
+      });
+      const result = await res.json();
       
-      loginAsEmployer(companyName);
+      if (result.success) {
+        showToast("Login successful!");
+        loginForm.reset();
+        await loadData();
+        await checkSession();
+      } else {
+        showToast(result.message || "Invalid credentials.");
+      }
+    } catch (err) {
+      showToast("Server communication error.");
     }
   });
 
-  registerForm.addEventListener('submit', (e) => {
+  registerForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    handleAccountRegistration(selectedRole);
+    await handleAccountRegistration(selectedRole);
   });
 
   // Sidebar Menu Clicks
@@ -400,11 +423,9 @@ function setupEventListeners() {
     if (e.target === addStudentModal) addStudentModal.classList.remove('active');
   });
 
-  // Edit triggers
+  // Triggers
   document.getElementById('btn-edit-profile-trigger').addEventListener('click', openProfileModal);
   document.getElementById('btn-post-job-trigger').addEventListener('click', openJobModal);
-
-  // Add Student Trigger
   document.getElementById('btn-add-student-trigger').addEventListener('click', openAddStudentModal);
 
   // Form submits
@@ -418,42 +439,34 @@ function setActiveNav(element) {
   element.classList.add('active');
 }
 
-// Toggle registration inputs
+// Toggle inputs
 function toggleRegisterRoleInputs(role) {
   if (role === "candidate") {
     lblRegName.textContent = "Full Name";
     regNameInput.placeholder = "Sarah Jenkins";
-    
     lblRegTitle.textContent = "Desired Job Title";
     regTitleInput.placeholder = "Senior React Developer";
-    
     lblRegExp.textContent = "Years of Experience";
     regExpInput.placeholder = "5";
-    
     lblRegVal.textContent = "Minimum Salary Target ($/yr)";
     regValInput.placeholder = "110000";
     
     regBioGroup.style.display = "block";
     regSkillsGroup.style.display = "block";
-    
     regExpInput.required = true;
     regValInput.required = true;
   } else {
     lblRegName.textContent = "Company Name";
     regNameInput.placeholder = "TechNexus Corp";
-    
     lblRegTitle.textContent = "Company Domain / Sector";
     regTitleInput.placeholder = "AI & SaaS Solutions";
-    
     lblRegExp.textContent = "Hiring Urgency (1-5)";
     regExpInput.placeholder = "5";
-    
     lblRegVal.textContent = "Typical Max Salary Budget ($/yr)";
     regValInput.placeholder = "140000";
     
     regBioGroup.style.display = "none";
     regSkillsGroup.style.display = "none";
-    
     regExpInput.required = false;
     regValInput.required = false;
   }
@@ -473,70 +486,59 @@ function renderRegisterSkillsGrid() {
   });
 }
 
-// Register accounts
-function handleAccountRegistration(role) {
+// Register accounts in Flask
+async function handleAccountRegistration(role) {
   const name = regNameInput.value.trim();
   const title = regTitleInput.value.trim();
   const email = document.getElementById('reg-email').value.trim();
+  const password = document.getElementById('reg-password').value;
   const location = document.getElementById('reg-loc').value.trim();
   const locationType = document.getElementById('reg-loc-type').value;
 
+  const payload = {
+    email,
+    password,
+    role: role === 'candidate' ? 'student' : 'employer',
+    name,
+    title,
+    locationType,
+    preferredLocation: location
+  };
+
   if (role === "candidate") {
-    const exp = parseInt(regExpInput.value) || 0;
-    const salary = parseInt(regValInput.value) || 70000;
-    const bio = document.getElementById('reg-bio').value.trim() || "Full-stack engineer interested in growth opportunities.";
+    payload.experience = parseInt(regExpInput.value) || 0;
+    payload.minSalary = parseInt(regValInput.value) || 70000;
+    payload.bio = document.getElementById('reg-bio').value.trim() || "Student developer interested in growth opportunities.";
     
     const selectedSkills = [];
     document.querySelectorAll('input[name="reg-skills"]:checked').forEach(cb => {
       selectedSkills.push(cb.value);
     });
-
-    const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
-
-    const newStudent = {
-      id: `std-${Date.now()}`,
-      name,
-      title,
-      email,
-      avatar: initials || "S",
-      experience: exp,
-      skills: selectedSkills.length > 0 ? selectedSkills : ["JavaScript", "HTML5"],
-      preferences: {
-        locationType,
-        preferredLocation: location,
-        minSalary: salary
-      },
-      bio
-    };
-
-    state.students.push(newStudent);
-    saveStateToStorage();
-    renderDemoChips();
-    loginAsStudentUser(newStudent.id);
+    payload.skills = selectedSkills;
   } else {
-    const maxSalary = parseInt(regValInput.value) || 120000;
-    const urgency = parseInt(regExpInput.value) || 3;
-
-    const newJob = {
-      id: `job-${Date.now()}`,
-      company: name,
-      logoColor: "#8b5cf6",
-      title: title.endsWith("Developer") || title.endsWith("Engineer") ? title : `${title} Lead`,
-      experienceRequired: urgency,
-      skillsRequired: ["JavaScript", "Git"],
-      locationType,
-      location,
-      salaryMax: maxSalary,
-      description: `We are scaling our ${title} capabilities at ${name}. Looking for immediate team players. Location parameters are set for ${locationType} (${location}).`
-    };
-
-    state.jobs.unshift(newJob);
-    saveStateToStorage();
-    renderDemoChips();
-    loginAsEmployer(name);
+    payload.experience = parseInt(regExpInput.value) || 3;
+    payload.minSalary = parseInt(regValInput.value) || 120000;
   }
 
-  registerForm.reset();
+  try {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    
+    if (result.success) {
+      showToast("Account successfully registered!");
+      registerForm.reset();
+      await loadData();
+      await checkSession();
+    } else {
+      showToast(result.message || "Registration failed.");
+    }
+  } catch (err) {
+    showToast("Server connection error.");
+  }
 }
 
 // --- Add Student Modal (For Employers) ---
@@ -559,7 +561,7 @@ function openAddStudentModal() {
   addStudentModal.classList.add('active');
 }
 
-function handleAddStudentSubmit(e) {
+async function handleAddStudentSubmit(e) {
   e.preventDefault();
 
   const name = document.getElementById('std-add-name').value.trim();
@@ -575,31 +577,36 @@ function handleAddStudentSubmit(e) {
     selectedSkills.push(cb.value);
   });
 
-  const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
-
-  const newStudent = {
-    id: `std-${Date.now()}`,
+  const payload = {
     name,
     title,
-    email: `${name.toLowerCase().replace(' ', '.')}@matchmail.net`,
-    avatar: initials || "ST",
     experience: exp,
-    skills: selectedSkills.length > 0 ? selectedSkills : ["JavaScript"],
-    preferences: {
-      locationType,
-      preferredLocation: location,
-      minSalary: salary
-    },
-    bio
+    minSalary: salary,
+    locationType,
+    preferredLocation: location,
+    bio,
+    skills: selectedSkills
   };
 
-  state.students.push(newStudent);
-  saveStateToStorage();
-  
-  addStudentModal.classList.remove('active');
-  renderDemoChips();
-  renderApp(); // Updates list matches
-  showToast(`Successfully registered new student profile: ${name}!`);
+  try {
+    const res = await fetch('/api/students', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    
+    if (result.success) {
+      addStudentModal.classList.remove('active');
+      showToast(`Student ${name} registered successfully!`);
+      await loadData();
+      renderApp();
+    } else {
+      showToast(result.message || "Failed to add student.");
+    }
+  } catch (err) {
+    showToast("Server connection error.");
+  }
 }
 
 // --- Dynamic Workspace Renderer ---
@@ -1043,33 +1050,50 @@ function openProfileModal() {
   profileModal.classList.add('active');
 }
 
-function handleProfileUpdate(e) {
+async function handleProfileUpdate(e) {
   e.preventDefault();
   
   const activeStudent = state.students.find(s => s.id === state.activeStudentId);
   if (!activeStudent) return;
 
-  activeStudent.name = document.getElementById('prof-name').value;
-  activeStudent.title = document.getElementById('prof-title').value;
-  activeStudent.experience = parseInt(document.getElementById('prof-exp').value);
-  activeStudent.preferences.minSalary = parseInt(document.getElementById('prof-salary').value);
-  activeStudent.preferences.locationType = document.getElementById('prof-loc-type').value;
-  activeStudent.preferences.preferredLocation = document.getElementById('prof-loc').value;
-  activeStudent.bio = document.getElementById('prof-bio').value;
-
-  const initials = activeStudent.name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
-  activeStudent.avatar = initials || "ST";
+  const name = document.getElementById('prof-name').value.trim();
+  const title = document.getElementById('prof-title').value.trim();
+  const experience = parseInt(document.getElementById('prof-exp').value);
+  const salary = parseInt(document.getElementById('prof-salary').value);
+  const locationType = document.getElementById('prof-loc-type').value;
+  const location = document.getElementById('prof-loc').value.trim();
+  const bio = document.getElementById('prof-bio').value.trim();
 
   const selectedSkills = [];
   document.querySelectorAll('input[name="prof-skills"]:checked').forEach(cb => {
     selectedSkills.push(cb.value);
   });
-  activeStudent.skills = selectedSkills;
 
-  saveStateToStorage();
-  profileModal.classList.remove('active');
-  renderApp();
-  showToast("Student profile successfully updated!");
+  const payload = {
+    name, title, experience, minSalary: salary,
+    locationType, preferredLocation: location, bio,
+    skills: selectedSkills
+  };
+
+  try {
+    const res = await fetch('/api/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    
+    if (result.success) {
+      profileModal.classList.remove('active');
+      showToast("Profile successfully updated in database!");
+      await loadData();
+      renderApp();
+    } else {
+      showToast(result.message || "Failed to update profile.");
+    }
+  } catch (err) {
+    showToast("Server connection error.");
+  }
 }
 
 // 3. POST NEW JOB MODAL
@@ -1092,36 +1116,49 @@ function openJobModal() {
   jobModal.classList.add('active');
 }
 
-function handleJobPosting(e) {
+async function handleJobPosting(e) {
   e.preventDefault();
+
+  const title = document.getElementById('job-post-title').value.trim();
+  const exp = parseInt(document.getElementById('job-post-exp').value) || 0;
+  const salary = parseInt(document.getElementById('job-post-salary').value) || 0;
+  const locationType = document.getElementById('job-post-loc-type').value;
+  const location = document.getElementById('job-post-loc').value.trim();
+  const description = document.getElementById('job-post-desc').value.trim();
 
   const selectedSkills = [];
   document.querySelectorAll('input[name="job-skills"]:checked').forEach(cb => {
     selectedSkills.push(cb.value);
   });
 
-  const colors = ["#4F46E5", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899", "#F59E0B", "#EF4444"];
-  const randomColor = colors[Math.floor(Math.random() * colors.length)];
-  const companyName = state.currentWorkspace === "employer" ? (state.currentUser?.company || "My Company") : "Independent recruiter";
-
-  const newJob = {
-    id: `job-${Date.now()}`,
-    company: companyName,
-    logoColor: randomColor,
-    title: document.getElementById('job-post-title').value,
-    experienceRequired: parseInt(document.getElementById('job-post-exp').value),
-    skillsRequired: selectedSkills,
-    locationType: document.getElementById('job-post-loc-type').value,
-    location: document.getElementById('job-post-loc').value,
-    salaryMax: parseInt(document.getElementById('job-post-salary').value),
-    description: document.getElementById('job-post-desc').value
+  const payload = {
+    title,
+    experienceRequired: exp,
+    salaryMax: salary,
+    locationType,
+    location,
+    description,
+    skillsRequired: selectedSkills
   };
 
-  state.jobs.unshift(newJob);
-  state.activeJobId = newJob.id; 
-
-  saveStateToStorage();
-  jobModal.classList.remove('active');
-  renderApp();
-  showToast(`Successfully posted new position: ${newJob.title}!`);
+  try {
+    const res = await fetch('/api/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    
+    if (result.success) {
+      jobModal.classList.remove('active');
+      showToast("Job opening successfully posted!");
+      state.activeJobId = result.jobId;
+      await loadData();
+      renderApp();
+    } else {
+      showToast(result.message || "Failed to post job.");
+    }
+  } catch (err) {
+    showToast("Server connection error.");
+  }
 }

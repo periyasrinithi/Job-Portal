@@ -1,57 +1,56 @@
-# Job Portal Web Application
+# MatchVantage: Smart Student-Job Matching Platform
 
-A complete Flask final-project web application where job seekers can search and apply for jobs, employers can manage listings and applicants, and admins can manage users, jobs, and applications.
+A full-stack web application designed to match student skillsets and preferences with relevant employer job postings using a client-side weighted scoring algorithm. Built with a Python-Flask backend and a glassmorphic front-end UI.
 
-## Features
+## Tech Stack
+- **Backend**: Python, Flask, Flask-Login, Flask-SQLAlchemy (SQLite Database)
+- **Frontend**: HTML5, Vanilla CSS3 (Custom variables, glassmorphism), ES6 JavaScript (No-module mode)
+- **Testing**: Automated integration checks (`verifyFlask.py`) and algorithm validation (`verifyMatches.js`)
 
-- User registration and login
-- Role-based dashboards for Job Seekers, Employers, and Admins
-- Employer job posting, editing, deleting, and applicant review
-- Job search filters by keyword, location, and category
-- Job seeker application flow with resume upload
-- Admin panel for users, jobs, and applications
-- SQLite database setup with demo data
-- Bootstrap responsive UI
+---
 
-## Project Structure
+## How to Set Up and Run (Command Line)
 
-```text
-Complete_Job_Portal/
-├── app.py
-├── requirements.txt
-├── README.md
-├── templates/
-├── static/
-│   ├── css/style.css
-│   └── js/script.js
-└── uploads/
+Follow these steps in your terminal (Command Prompt, PowerShell, or bash):
+
+### 1. Clone or Extract the Repository
+Navigate to the project root directory:
+```bash
+cd candidate-job-matching-platform
 ```
 
-## Installation
-
+### 2. Install Dependencies
+Install all required Python packages from the `requirements.txt` list:
 ```bash
-python -m venv .venv
-.venv\Scripts\activate
 pip install -r requirements.txt
+```
+
+### 3. Run the Platform
+Start the Flask web application:
+```bash
 python app.py
 ```
+This command compiles the database, initializes SQLite schemas, seeds initial mock data (5 students, 5 jobs, and recruiters), and binds the server. 
 
-Open:
-
+Open your browser and navigate to:
 ```text
 http://127.0.0.1:5000
 ```
 
-## Demo Accounts
+---
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Admin | admin@jobportal.com | admin123 |
-| Employer | employer@jobportal.com | employer123 |
-| Job Seeker | seeker@jobportal.com | seeker123 |
+## Testing & Verification
 
-The database is created automatically on first run as `jobportal.db`.
+You can run automated test scripts to ensure the scoring engine and backend APIs behave as expected:
 
-## Submission Notes
+### 1. Test Backend APIs & Database
+To test Flask endpoints, logins, and registrations, run:
+```bash
+python verifyFlask.py
+```
 
-Submit this project folder or the ZIP file. Include screenshots of the home page, job listing page, login page, dashboards, admin panel, and application form. A 2-5 minute demo video can show login, job posting, searching, applying, and admin management.
+### 2. Test Scoring Logic
+To verify the math algorithm (skills, experience, location, and salary calculations), run:
+```bash
+node verifyMatches.js
+```
