@@ -143,11 +143,14 @@ def api_register():
     db.session.commit()
     login_user(user)
     
+    # Prefix student id with std- for JavaScript client state
+    user_id_payload = f"std-{profile.id}" if role == 'student' else user.id
+
     return jsonify({
         'success': True,
         'message': 'Registration successful.',
         'user': {
-            'id': user.id,
+            'id': user_id_payload,
             'email': user.email,
             'role': user.role,
             'name': profile.name if role == 'student' else company_name
@@ -169,8 +172,10 @@ def api_login():
     login_user(user)
     
     name = email.split('@')[0]
+    user_id_payload = user.id
     if role == 'student' and user.student_profile:
         name = user.student_profile.name
+        user_id_payload = f"std-{user.student_profile.id}"
     elif role == 'employer':
         # Find first job by company matching domain or email
         job = Job.query.filter(Job.company.ilike(f"%{name}%")).first()
@@ -181,7 +186,7 @@ def api_login():
         'success': True,
         'message': 'Login successful.',
         'user': {
-            'id': user.id,
+            'id': user_id_payload,
             'email': user.email,
             'role': user.role,
             'name': name
@@ -199,7 +204,7 @@ def api_session():
             profile = StudentProfile.query.filter_by(user_id=current_user.id).first()
             if profile:
                 name = profile.name
-                userId = profile.id # align with JS ID structures
+                userId = f"std-{profile.id}" # Prefix with std- for client compatibility
         else:
             # Employer - Find their company
             domain = current_user.email.split('@')[0]
@@ -381,6 +386,37 @@ def seed_database():
         
         # Check if users already exist
         if User.query.first():
+            # Ensure README.md accounts exist even if DB was already seeded
+            readme_users = [
+                ("seeker@jobportal.com", "seeker123", "student", "Demo Seeker", "Junior Full Stack Developer"),
+                ("employer@jobportal.com", "employer123", "employer", None, None),
+                ("admin@jobportal.com", "admin123", "employer", None, None)
+            ]
+            seeded_any = False
+            for email, pwd, role, name, title in readme_users:
+                if not User.query.filter_by(email=email).first():
+                    u = User(email=email, role=role)
+                    u.set_password(pwd)
+                    db.session.add(u)
+                    db.session.flush()
+                    if role == 'student' and name:
+                        profile = StudentProfile(
+                            user_id=u.id,
+                            name=name,
+                            title=title,
+                            avatar="DS",
+                            experience=2,
+                            skills="React,JavaScript,HTML5,CSS3,Git",
+                            location_type="remote",
+                            preferred_location="Remote Hub",
+                            min_salary=80000,
+                            bio="Registered demo student account from README.md"
+                        )
+                        db.session.add(profile)
+                    seeded_any = True
+            if seeded_any:
+                db.session.commit()
+                print("Seeded missing README accounts in existing database.")
             return
             
         print("Seeding database with default mock data...")
@@ -434,6 +470,33 @@ def seed_database():
                 emp_user = User(email=email, role='employer')
                 emp_user.set_password('password123')
                 db.session.add(emp_user)
+
+        # Seed README.md accounts for testing and documentation compliance
+        readme_users = [
+            ("seeker@jobportal.com", "seeker123", "student", "Demo Seeker", "Junior Full Stack Developer"),
+            ("employer@jobportal.com", "employer123", "employer", None, None),
+            ("admin@jobportal.com", "admin123", "employer", None, None)
+        ]
+        for email, pwd, role, name, title in readme_users:
+            if not User.query.filter_by(email=email).first():
+                u = User(email=email, role=role)
+                u.set_password(pwd)
+                db.session.add(u)
+                db.session.flush()
+                if role == 'student' and name:
+                    profile = StudentProfile(
+                        user_id=u.id,
+                        name=name,
+                        title=title,
+                        avatar="DS",
+                        experience=2,
+                        skills="React,JavaScript,HTML5,CSS3,Git",
+                        location_type="remote",
+                        preferred_location="Remote Hub",
+                        min_salary=80000,
+                        bio="Registered demo student account from README.md"
+                    )
+                    db.session.add(profile)
 
         db.session.commit()
         print("Database seeded successfully.")

@@ -107,59 +107,136 @@ const btnCloseAddStudentModal = document.getElementById('btn-close-add-student-m
 const toast = document.getElementById('toast');
 const toastMessage = document.getElementById('toast-message');
 
+let serverOnline = false;
+
 // --- Initialization ---
 document.addEventListener('DOMContentLoaded', async () => {
   setupEventListeners();
+  await detectServerStatus();
   await loadData();
   await checkSession();
 });
 
-// Load databases from Flask API
-async function loadData() {
+// Detect whether the backend Flask server is running
+async function detectServerStatus() {
   try {
-    const resStudents = await fetch('/api/students');
-    state.students = await resStudents.json();
-
-    const resJobs = await fetch('/api/jobs');
-    state.jobs = await resJobs.json();
-    
-    renderDemoChips();
+    const res = await fetch('/api/auth/session');
+    // If the fetch succeeds (even with 200 loggedIn: false), the backend is online
+    serverOnline = true;
   } catch (err) {
-    console.error("API fetching error on startup. Falling back to client state.", err);
-    showToast("Server connection error.");
+    serverOnline = false;
+    console.warn("Flask backend is offline. Running in standalone client mode with localStorage fallback.", err);
   }
 }
 
-// Session Router Checks (Uses Flask-Login cookies)
-async function checkSession() {
-  try {
-    const res = await fetch('/api/auth/session');
-    const session = await res.json();
-    
-    if (session.loggedIn) {
-      state.isLoggedIn = true;
-      state.currentWorkspace = session.user.role;
+// Load databases from Flask API (or fallback locally if offline)
+async function loadData() {
+  if (serverOnline) {
+    try {
+      const resStudents = await fetch('/api/students');
+      state.students = await resStudents.json();
+
+      const resJobs = await fetch('/api/jobs');
+      state.jobs = await resJobs.json();
       
-      if (session.user.role === 'student') {
-        state.activeStudentId = session.user.id;
-        state.currentUser = state.students.find(s => s.id === session.user.id);
-        if (!state.currentUser) {
-          // If profile missing, log out
-          await logout();
-          return;
-        }
-      } else {
-        // Employer
-        state.currentUser = { company: session.user.name, logoColor: "#6366f1" };
-        const companyJobs = state.jobs.filter(j => j.company.toLowerCase() === session.user.name.toLowerCase());
-        state.activeJobId = companyJobs[0]?.id || state.jobs[0]?.id || "";
-      }
-      
-      showDashboard();
-    } else {
-      showLoginPortal();
+      renderDemoChips();
+    } catch (err) {
+      console.error("API fetching error on startup. Falling back to client state.", err);
+      serverOnline = false;
+      loadLocalData();
     }
-  } catch (err) {
+  } else {
+    loadLocalData();
+  }
+}
+
+function loadLocalData() {
+  const storedStudents = localStorage.getItem('matchvantage_students');
+  const storedJobs = localStorage.getItem('matchvantage_jobs');
+
+  if (storedStudents) {
+    state.students = JSON.parse(storedStudents);
+  } else {
+    state.students = typeof defaultStudents !== 'undefined' ? [...defaultStudents] : [];
+    localStorage.setItem('matchvantage_students', JSON.stringify(state.students));
+  }
+
+  if (storedJobs) {
+    state.jobs = JSON.parse(storedJobs);
+  } else {
+    state.jobs = typeof defaultJobs !== 'undefined' ? [...defaultJobs] : [];
+    localStorage.setItem('matchvantage_jobs', JSON.stringify(state.jobs));
+  }
+  renderDemoChips();
+}
+
+function saveStateToStorage() {
+  localStorage.setItem('matchvantage_students', JSON.stringify(state.students));
+  localStorage.setItem('matchvantage_jobs', JSON.stringify(state.jobs));
+}
+
+// Session Router Checks (Uses Flask-Login cookies or localStorage fallback)
+async function checkSession() {
+  if (serverOnline) {
+    try {
+      const res = await fetch('/api/auth/session');
+      const session = await res.json();
+      
+      if (session.loggedIn) {
+        state.isLoggedIn = true;
+        // In backend, role can be 'student' or 'employer'
+        state.currentWorkspace = session.user.role === 'student' ? 'candidate' : 'employer';
+        
+        if (session.user.role === 'student') {
+          state.activeStudentId = session.user.id;
+          state.currentUser = state.students.find(s => s.id === session.user.id);
+          if (!state.currentUser) {
+            // If profile missing, log out
+            await logout();
+            return;
+          }
+        } else {
+          // Employer
+          state.currentUser = { company: session.user.name, logoColor: "#6366f1" };
+          const companyJobs = state.jobs.filter(j => j.company.toLowerCase() === session.user.name.toLowerCase());
+          state.activeJobId = companyJobs[0]?.id || state.jobs[0]?.id || "";
+        }
+        
+        showDashboard();
+      } else {
+        showLoginPortal();
+      }
+    } catch (err) {
+      serverOnline = false;
+      checkLocalSession();
+    }
+  } else {
+    checkLocalSession();
+  }
+}
+
+function checkLocalSession() {
+  const storedSession = localStorage.getItem('matchvantage_session');
+  if (storedSession) {
+    const session = JSON.parse(storedSession);
+    state.isLoggedIn = true;
+    state.currentWorkspace = session.role;
+    
+    if (session.role === 'candidate') {
+      state.activeStudentId = session.userId;
+      state.currentUser = state.students.find(s => s.id === session.userId);
+      if (!state.currentUser) {
+        logoutLocal();
+        return;
+      }
+    } else {
+      state.currentUser = { company: session.company, logoColor: "#6366f1" };
+      const companyJobs = state.jobs.filter(j => j.company.toLowerCase() === session.company.toLowerCase());
+      state.activeJobId = companyJobs[0]?.id || state.jobs[0]?.id || "";
+    }
+    
+    showDashboard();
+  } else {
     showLoginPortal();
   }
 }
@@ -230,8 +307,13 @@ function renderDemoChips() {
   });
 }
 
-// Signs in dynamically using demo credentials
+// Signs in dynamically using demo credentials (supports offline fallback)
 async function loginAsDemoStudent(email) {
+  if (!serverOnline) {
+    loginAsLocalDemoStudent(email);
+    return;
+  }
+
   try {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
@@ -251,7 +333,29 @@ async function loginAsDemoStudent(email) {
   }
 }
 
+function loginAsLocalDemoStudent(email) {
+  const std = state.students.find(s => s.email.toLowerCase() === email.toLowerCase());
+  if (std) {
+    state.isLoggedIn = true;
+    state.currentWorkspace = "candidate";
+    state.activeStudentId = std.id;
+    state.currentUser = std;
+    
+    const session = { role: "candidate", userId: std.id, name: std.name };
+    localStorage.setItem('matchvantage_session', JSON.stringify(session));
+    showToast(`Logged in as ${std.name} (Offline Mode)`);
+    showDashboard();
+  } else {
+    showToast("Student profile not found.");
+  }
+}
+
 async function loginAsDemoEmployer(companyName) {
+  if (!serverOnline) {
+    loginAsLocalDemoEmployer(companyName);
+    return;
+  }
+
   try {
     // Derive domain to match email address
     const domain = companyName.toLowerCase().split(' ')[0].replace('corp', '').replace('labs', '').replace('solutions', '').replace('studio', '').replace('inc', '');
@@ -275,15 +379,36 @@ async function loginAsDemoEmployer(companyName) {
   }
 }
 
-async function logout() {
-  try {
-    await fetch('/api/auth/logout', { method: 'POST' });
-  } catch (err) {}
+function loginAsLocalDemoEmployer(companyName) {
+  state.isLoggedIn = true;
+  state.currentWorkspace = "employer";
+  state.currentUser = { company: companyName, logoColor: "#6366f1" };
   
+  const companyJobs = state.jobs.filter(j => j.company.toLowerCase() === companyName.toLowerCase());
+  state.activeJobId = companyJobs[0]?.id || state.jobs[0]?.id || "";
+
+  const session = { role: "employer", company: companyName };
+  localStorage.setItem('matchvantage_session', JSON.stringify(session));
+
+  showToast(`Logged in for ${companyName} (Offline Mode)`);
+  showDashboard();
+}
+
+async function logout() {
+  if (serverOnline) {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch (err) {}
+  }
+  logoutLocal();
+}
+
+function logoutLocal() {
   state.isLoggedIn = false;
   state.currentUser = null;
   state.activeStudentId = "";
   state.activeJobId = "";
+  localStorage.removeItem('matchvantage_session');
   showToast("Logged out successfully.");
   showLoginPortal();
 }
@@ -328,6 +453,43 @@ function setupEventListeners() {
     const email = document.getElementById('login-email').value.trim();
     const password = document.getElementById('login-password').value;
     const role = selectedRole === 'candidate' ? 'student' : 'employer';
+    
+    if (!serverOnline) {
+      if (selectedRole === "candidate") {
+        const std = state.students.find(c => c.email.toLowerCase() === email.toLowerCase());
+        if (std) {
+          loginAsLocalDemoStudent(std.email);
+        } else {
+          // Register dynamic new student locally offline
+          const name = email.split('@')[0].replace('.', ' ');
+          const formattedName = name.charAt(0).toUpperCase() + name.slice(1);
+          const newStudent = {
+            id: `std-${Date.now()}`,
+            name: formattedName,
+            title: "Student Developer",
+            email: email,
+            avatar: "ST",
+            experience: 2,
+            skills: ["React", "JavaScript", "HTML5", "CSS3"],
+            preferences: { locationType: "remote", preferredLocation: "Remote Hub", minSalary: 80000 },
+            bio: "Registered user profile. Tailor details in My Match Profile."
+          };
+          state.students.push(newStudent);
+          saveStateToStorage();
+          renderDemoChips();
+          loginAsLocalDemoStudent(newStudent.email);
+        }
+      } else {
+        const emailDomain = email.split('@')[1] || "company.com";
+        const domainName = emailDomain.split('.')[0];
+        const matchingJob = state.jobs.find(j => j.company.toLowerCase().includes(domainName.toLowerCase()));
+        const companyName = matchingJob ? matchingJob.company : domainName.charAt(0).toUpperCase() + domainName.slice(1);
+        
+        loginAsLocalDemoEmployer(companyName);
+      }
+      loginForm.reset();
+      return;
+    }
     
     try {
       const res = await fetch('/api/auth/login', {
@@ -520,6 +682,48 @@ async function handleAccountRegistration(role) {
     payload.minSalary = parseInt(regValInput.value) || 120000;
   }
 
+  if (!serverOnline) {
+    if (role === "candidate") {
+      const newStudent = {
+        id: `std-${Date.now()}`,
+        name,
+        title,
+        email,
+        avatar: name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() || "ST",
+        experience: payload.experience,
+        skills: payload.skills.length > 0 ? payload.skills : ["JavaScript"],
+        preferences: { locationType, preferredLocation: location, minSalary: payload.minSalary },
+        bio: payload.bio
+      };
+      state.students.push(newStudent);
+      saveStateToStorage();
+      renderDemoChips();
+      showToast("Registered account locally!");
+      registerForm.reset();
+      loginAsLocalDemoStudent(newStudent.email);
+    } else {
+      const newJob = {
+        id: `job-${Date.now()}`,
+        company: name,
+        logoColor: "#6366f1",
+        title: `${title} Coordinator`,
+        experienceRequired: payload.experience,
+        skillsRequired: ["JavaScript", "Git"],
+        locationType,
+        location,
+        salaryMax: payload.minSalary,
+        description: `Welcome to ${name}! This is your default listing. You can post new vacancies to matching students directly.`
+      };
+      state.jobs.push(newJob);
+      saveStateToStorage();
+      renderDemoChips();
+      showToast("Registered account locally!");
+      registerForm.reset();
+      loginAsLocalDemoEmployer(newJob.company);
+    }
+    return;
+  }
+
   try {
     const res = await fetch('/api/auth/register', {
       method: 'POST',
@@ -576,6 +780,28 @@ async function handleAddStudentSubmit(e) {
   document.querySelectorAll('input[name="std-add-skills"]:checked').forEach(cb => {
     selectedSkills.push(cb.value);
   });
+
+  if (!serverOnline) {
+    const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() || "ST";
+    const newStudent = {
+      id: `std-${Date.now()}`,
+      name,
+      title,
+      email: `${name.toLowerCase().replace(' ', '.')}@matchmail.net`,
+      avatar: initials,
+      experience: exp,
+      skills: selectedSkills.length > 0 ? selectedSkills : ["JavaScript"],
+      preferences: { locationType, preferredLocation: location, minSalary: salary },
+      bio
+    };
+    state.students.push(newStudent);
+    saveStateToStorage();
+    addStudentModal.classList.remove('active');
+    renderDemoChips();
+    renderApp();
+    showToast(`Successfully registered new student profile: ${name}!`);
+    return;
+  }
 
   const payload = {
     name,
@@ -1069,6 +1295,24 @@ async function handleProfileUpdate(e) {
     selectedSkills.push(cb.value);
   });
 
+  if (!serverOnline) {
+    activeStudent.name = name;
+    activeStudent.title = title;
+    activeStudent.experience = experience;
+    activeStudent.preferences.minSalary = salary;
+    activeStudent.preferences.locationType = locationType;
+    activeStudent.preferences.preferredLocation = location;
+    activeStudent.bio = bio;
+    activeStudent.skills = selectedSkills;
+    activeStudent.avatar = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() || "ST";
+
+    saveStateToStorage();
+    profileModal.classList.remove('active');
+    renderApp();
+    showToast("Student profile successfully updated!");
+    return;
+  }
+
   const payload = {
     name, title, experience, minSalary: salary,
     locationType, preferredLocation: location, bio,
@@ -1130,6 +1374,34 @@ async function handleJobPosting(e) {
   document.querySelectorAll('input[name="job-skills"]:checked').forEach(cb => {
     selectedSkills.push(cb.value);
   });
+
+  if (!serverOnline) {
+    const colors = ["#4F46E5", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899", "#F59E0B"];
+    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const companyName = state.currentWorkspace === "employer" ? (state.currentUser?.company || "My Company") : "Independent recruiter";
+
+    const newJob = {
+      id: `job-${Date.now()}`,
+      company: companyName,
+      logoColor: randomColor,
+      title,
+      experienceRequired: exp,
+      skillsRequired: selectedSkills,
+      locationType,
+      location,
+      salaryMax: salary,
+      description
+    };
+
+    state.jobs.unshift(newJob);
+    state.activeJobId = newJob.id; 
+
+    saveStateToStorage();
+    jobModal.classList.remove('active');
+    renderApp();
+    showToast(`Successfully posted new position: ${newJob.title}!`);
+    return;
+  }
 
   const payload = {
     title,
